@@ -48,25 +48,52 @@ echo "Setting up permissions..."
 docker compose exec -T $SERVICE sh -c "mkdir -p ${WEBROOT}/web/sites/default/files && chmod -R 777 ${WEBROOT}/web/sites/default/files"
 docker compose exec -T $SERVICE sh -c "chmod 777 ${WEBROOT}/web/sites/default"
 
-# Install Drupal using drush with SQLite database file
-echo "Installing Drupal using drush with SQLite..."
-docker compose exec -T $SERVICE sh -c "cd ${WEBROOT} && vendor/bin/drush site:install minimal \
-    --db-url="sqlite://localhost/sites/default/files/.ht.sqlite" \
-    --site-name="Drupal Test Site" \
-    --account-name=admin \
-    --account-pass=admin \
-    --yes \
-    --no-interaction"
+# Drush 15 (Drupal 12) has no drush command: it adds its commands to Drupal's
+# own vendor/bin/dr, and vendor/bin/drush only prints a notice and exits 1.
+# A working "drush --version" tells the two command lines apart.
+if docker compose exec -T -w "$WEBROOT" $SERVICE vendor/bin/drush --version >/dev/null 2>&1; then
+    CLI="drush"
+else
+    CLI="dr"
+fi
+echo "Using vendor/bin/${CLI}"
+
+# Install Drupal with a SQLite database file
+echo "Installing Drupal with SQLite..."
+if [ "$CLI" = "drush" ]; then
+    docker compose exec -T -w "$WEBROOT" $SERVICE vendor/bin/drush site:install minimal \
+        --db-url="sqlite://localhost/sites/default/files/.ht.sqlite" \
+        --site-name="Drupal Test Site" \
+        --account-name=admin \
+        --account-pass=admin \
+        --yes \
+        --no-interaction
+else
+    # "dr install" always uses SQLite, at sites/default/files/.sqlite, and
+    # names the account admin.
+    docker compose exec -T -w "$WEBROOT" $SERVICE vendor/bin/dr install minimal \
+        --site-name="Drupal Test Site" \
+        --password=admin \
+        --no-interaction
+fi
 
 # Verify installation
 echo "Verifying Drupal installation..."
-DRUSH_STATUS=$(docker compose exec -T $SERVICE sh -c "cd ${WEBROOT} && vendor/bin/drush status --format=json" || echo "{}")
+if [ "$CLI" = "drush" ]; then
+    STATUS=$(docker compose exec -T -w "$WEBROOT" $SERVICE vendor/bin/drush status --format=json || echo "{}")
+    BOOTSTRAP_PATTERN="bootstrap"
+else
+    # "dr status" has no JSON output and no bootstrap field. The default
+    # theme comes from configuration, so it only shows on a working site.
+    STATUS=$(docker compose exec -T -w "$WEBROOT" $SERVICE vendor/bin/dr status || echo "")
+    BOOTSTRAP_PATTERN="Default theme"
+fi
 
-echo "Drush status output:"
-echo "$DRUSH_STATUS"
+echo "Status output:"
+echo "$STATUS"
 
 # Check if bootstrap was successful
-if echo "$DRUSH_STATUS" | grep -q "bootstrap"; then
+if echo "$STATUS" | grep -q "$BOOTSTRAP_PATTERN"; then
     echo "✓ Drupal installation completed successfully"
 else
     echo "✗ Drupal installation may have issues"

@@ -23,6 +23,7 @@ jobs:
       matrix:
         drupal-version:
           - '11.0'
+          - '12.0'
           - '2.0'  # DrupalCMS 2
         variant:
           - apache-trixie
@@ -48,19 +49,41 @@ jobs:
           mkdir -p drupal-root
           mkdir -p test-results
       
+      # Composer runs on the runner, and Drupal 12 needs PHP 8.5, which is
+      # newer than the runner's own PHP. Use the same PHP as the image.
+      - name: Set up PHP ${{ matrix.php-version }} for Composer
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-version }}
+          extensions: gd, pdo_sqlite
+          tools: composer:v2
+          coverage: none
+
       - name: Download Drupal ${{ matrix.drupal-version }}
         run: |
-          if [ "${{ matrix.drupal-version }}" = "2.0" ]; then
-            # DrupalCMS 2.0
-            composer create-project drupal/cms:^2.0 drupal-root --no-interaction --no-dev
-          else
-            # Drupal 11
-            composer create-project drupal/recommended-project:^11.0 drupal-root --no-interaction --no-dev
-          fi
-          
-          # Add drush as a dependency
+          # Add drush as a dependency. Drupal 12 needs Drush 15, which is only
+          # out as a release candidate, and Drush 15 needs the unreleased 4.x
+          # branch of chi-teck/drupal-code-generator for Symfony 8. Both
+          # constraints pick the stable release once there is one; drop the
+          # stability flags then.
+          drush="drush/drush"
+          case "${{ matrix.drupal-version }}" in
+            2.0)
+              # DrupalCMS 2.0
+              composer create-project drupal/cms:^2.0 drupal-root --no-interaction --no-dev
+              ;;
+            12.0)
+              composer create-project drupal/recommended-project:^12.0 drupal-root --no-interaction --no-dev
+              drush="drush/drush:^15@RC chi-teck/drupal-code-generator:^4@dev"
+              ;;
+            *)
+              # Drupal 11
+              composer create-project drupal/recommended-project:^11.0 drupal-root --no-interaction --no-dev
+              ;;
+          esac
+
           cd drupal-root
-          composer require drush/drush --no-interaction
+          composer require $drush --no-interaction
       
       - name: Set up docker-compose for ${{ matrix.variant }}
         run: |

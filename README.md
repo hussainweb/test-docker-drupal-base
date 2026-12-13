@@ -17,7 +17,8 @@ The testing strategy validates that the Docker images properly support running D
 The test suite covers the following matrix:
 
 - **Drupal Versions:**
-  - Drupal 11.0 (latest stable)
+  - Drupal 11
+  - Drupal 12 (latest stable)
   - DrupalCMS 2.0 (next generation Drupal)
 
 - **Docker Image Variants (PHP 8.5):**
@@ -107,12 +108,21 @@ You can run the tests locally to validate changes before pushing:
    # For Drupal 11
    composer create-project drupal/recommended-project:^11.0 drupal-root --no-interaction --no-dev
    
+   # OR for Drupal 12 (Composer needs PHP 8.5 or later on your machine)
+   composer create-project drupal/recommended-project:^12.0 drupal-root --no-interaction --no-dev
+   
    # OR for DrupalCMS 2
    composer create-project drupal/cms:^2.0 drupal-root --no-interaction --no-dev
    
-   # Add drush
+   # Add drush (Drupal 11 and DrupalCMS 2)
    cd drupal-root
    composer require drush/drush --no-interaction
+   cd ..
+   
+   # Add drush on Drupal 12: only the Drush 15 release candidate supports it.
+   # Drush 15 has no drush command; it adds its commands to Drupal's vendor/bin/dr.
+   cd drupal-root
+   composer require 'drush/drush:^15@RC' 'chi-teck/drupal-code-generator:^4@dev' --no-interaction
    cd ..
    ```
 
